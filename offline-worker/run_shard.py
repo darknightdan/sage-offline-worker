@@ -9,7 +9,9 @@ import argparse, json, os, shutil, subprocess, sys, time, platform
 
 HERE_EARLY = os.path.dirname(os.path.abspath(__file__))
 _RAW_NODES = os.environ.get("NODES", "").strip()
-if _RAW_NODES == "ALL_REMAINING_V5":
+if _RAW_NODES == "ALL_V6_NEW_TRAINABLE":
+    NODES = [ln.strip() for ln in open(os.path.join(HERE_EARLY, "v6_new_trainable.txt")) if ln.strip() and not ln.startswith("#")]
+elif _RAW_NODES == "ALL_REMAINING_V5":
     NODES = [ln.strip() for ln in open(os.path.join(HERE_EARLY, "remaining_v5_nodes.txt")) if ln.strip() and not ln.startswith("#")]
 elif _RAW_NODES == "ALL_UNUSED_V5":
     # Full list of unused v5 curriculum nodes, committed in the repo so the
@@ -39,7 +41,7 @@ BENCH = os.path.join(HERE, "bench_node.py")
 UNUSED = os.path.join(HERE, "inject_check.py")
 OUT = os.environ.get("OUT_DIR", os.path.join(HERE, "results"))
 
-if MODE not in ("bench", "b1_check", "ladder_check", "unused_check", "v5_check", "chain_check", "b2_check"):
+if MODE not in ("bench", "b1_check", "ladder_check", "unused_check", "v5_check", "chain_check", "b2_check", "v6_check"):
     sys.exit("unknown mode: %s" % MODE)
 GUARD = MODE in ("bench", "b1_check")
 
@@ -77,7 +79,8 @@ OUTER_BWRAP = os.environ.get("SAGE_OUTER_BWRAP", "0") == "1"
 def cmd_for(node):
     CHAIN = os.path.join(HERE, "chain_check.py")
     B2 = os.path.join(HERE, "b2_check.py")
-    inner = ["python3", B2, node] if MODE == "b2_check" else (["python3", CHAIN, node] if MODE == "chain_check" else (["python3", UNUSED, node] if MODE in ("unused_check", "v5_check") else ["python3", BENCH, node] + (["--guard"] if GUARD else [])))
+    V6 = os.path.join(HERE, "v6_check.py")
+    inner = ["python3", V6, node] if MODE == "v6_check" else (["python3", B2, node] if MODE == "b2_check" else (["python3", CHAIN, node] if MODE == "chain_check" else (["python3", UNUSED, node] if MODE in ("unused_check", "v5_check") else ["python3", BENCH, node] + (["--guard"] if GUARD else []))))
     if not OUTER_BWRAP:
         return inner
     # bind the snapshot root over /root (same as the local bench); avoids needing a writable /root/.sage mountpoint
@@ -113,7 +116,7 @@ def verdict(rec):
                     return False, "PASS_BUT_WRONG_NONZERO"
             return True, "+".join(vias)
         return False, None
-    if MODE == "b2_check":
+    if MODE in ("b2_check", "v6_check"):
         via = rec.get("passed_via")
         if rec.get("passed") and via in ("ref", "b2"):
             if any(w != 0 for w in wrong_counts(rec.get(via) or {})):
