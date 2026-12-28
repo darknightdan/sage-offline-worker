@@ -15,7 +15,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import dmn
 agg = dmn.summarize(rows, mode or "both")
 rep.update(agg)
-stress_findings = [r["stress"] for r in rows if (r.get("stress") or {}).get("status") in ("FAIL_WRONG", "FLAG", "error", "no generator")]
+stress_findings = [r["stress"] for r in rows if (r.get("stress") or {}).get("status") in ("FAIL_WRONG", "FAIL_LIVE_WRONG", "FLAG", "error", "no generator")]
 repl = []
 for r in rows:
     c = r.get("compress") or {}
