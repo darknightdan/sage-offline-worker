@@ -37,7 +37,7 @@ BENCH = os.path.join(HERE, "bench_node.py")
 UNUSED = os.path.join(HERE, "inject_check.py")
 OUT = os.environ.get("OUT_DIR", os.path.join(HERE, "results"))
 
-if MODE not in ("bench", "b1_check", "ladder_check", "unused_check", "v5_check"):
+if MODE not in ("bench", "b1_check", "ladder_check", "unused_check", "v5_check", "chain_check"):
     sys.exit("unknown mode: %s" % MODE)
 GUARD = MODE in ("bench", "b1_check")
 
@@ -73,7 +73,8 @@ def specs():
 OUTER_BWRAP = os.environ.get("SAGE_OUTER_BWRAP", "0") == "1"
 
 def cmd_for(node):
-    inner = ["python3", UNUSED, node] if MODE in ("unused_check", "v5_check") else ["python3", BENCH, node] + (["--guard"] if GUARD else [])
+    CHAIN = os.path.join(HERE, "chain_check.py")
+    inner = ["python3", CHAIN, node] if MODE == "chain_check" else (["python3", UNUSED, node] if MODE in ("unused_check", "v5_check") else ["python3", BENCH, node] + (["--guard"] if GUARD else []))
     if not OUTER_BWRAP:
         return inner
     # bind the snapshot root over /root (same as the local bench); avoids needing a writable /root/.sage mountpoint
@@ -108,6 +109,12 @@ def verdict(rec):
                 if any(w != 0 for w in wrong_counts(rec.get(k) or {})):
                     return False, "PASS_BUT_WRONG_NONZERO"
             return True, "+".join(vias)
+        return False, None
+    if MODE == "chain_check":
+        if rec.get("passed") and rec.get("res") == "PASS":
+            if any(w != 0 for w in wrong_counts(rec)):
+                return False, "PASS_BUT_WRONG_NONZERO"
+            return True, "chain"
         return False, None
     raw = rec.get("raw") or {}
     b1 = rec.get("b1") or {}

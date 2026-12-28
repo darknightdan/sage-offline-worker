@@ -22,6 +22,7 @@ on:
           - bench
           - ladder_check
           - v5_check
+          - chain_check
       shards:
         description: "Parallel runner shards (1-20)"
         required: true
