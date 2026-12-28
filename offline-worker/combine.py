@@ -6,6 +6,7 @@ parts = []
 for p in sorted(glob.glob(os.path.join(d, "**", "shard-*-summary.json"), recursive=True)):
     parts.append(json.load(open(p)))
 rows = [r for s in parts for r in s["results"]]
+s_mode = parts[0]["mode"] if parts else None
 report = {
     "shards": len(parts),
     "mode": parts[0]["mode"] if parts else None,
@@ -22,6 +23,20 @@ report = {
         "b1_res": (r["record"].get("b1") or {}).get("res"),
         "b1_fresh": (r["record"].get("b1") or {}).get("fresh"),
         "secs": r["record"].get("secs"), "exit": r["exit"],
+        **({
+            "domain": r["record"].get("domain"),
+            "injected": bool(r["record"].get("injected")),
+            "steps": r["record"].get("steps"),
+            "prelib_chain": r["record"].get("prelib_chain"),
+            "ref_res": (r["record"].get("ref") or {}).get("res"),
+            "ref_fresh": (r["record"].get("ref") or {}).get("fresh"),
+            "ref_b1_res": (r["record"].get("ref_b1") or {}).get("res"),
+            "ref_b1_fresh": (r["record"].get("ref_b1") or {}).get("fresh"),
+            "prelib_res": (r["record"].get("prelib") or {}).get("res"),
+            "prelib_fresh": (r["record"].get("prelib") or {}).get("fresh"),
+            "prelib_b1_res": (r["record"].get("prelib_b1") or {}).get("res"),
+            "prelib_b1_fresh": (r["record"].get("prelib_b1") or {}).get("fresh"),
+        } if s_mode in ("v5_check", "unused_check") else {}),
     } for r in rows],
     "note": "Offline candidate report only. SageFree decides live admission through its normal zero-wrong gates.",
 }

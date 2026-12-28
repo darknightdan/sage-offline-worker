@@ -9,11 +9,11 @@ on:
   workflow_dispatch:
     inputs:
       nodes:
-        description: "Comma-separated node IDs"
+        description: "Comma-separated node IDs, or ALL_UNUSED_V5 for the committed offline-worker/unused_v5_nodes.txt list"
         required: true
         default: "grid:cs1_40de41a5,grid:cs1_0e6affa4,list:cs1_7c6db3c2"
       mode:
-        description: "bench / b1_check = raw 4-gate check plus B1 guard for grids; ladder_check = raw 4-gate check only"
+        description: "bench / b1_check = raw 4-gate check plus B1 guard for grids; ladder_check = raw 4-gate check only; v5_check = v5 node generator steps + sc1_prelib chain (+ B1 for grids), unused nodes injected in memory only"
         required: true
         default: "b1_check"
         type: choice
@@ -21,8 +21,9 @@ on:
           - b1_check
           - bench
           - ladder_check
+          - v5_check
       shards:
-        description: "Parallel runner shards (1-8)"
+        description: "Parallel runner shards (1-20)"
         required: true
         default: "1"
       workers:
@@ -46,7 +47,7 @@ jobs:
           case "$SHARDS" in
             ''|*[!0-9]*) echo "shards must be an integer"; exit 1 ;;
           esac
-          if [ "$SHARDS" -lt 1 ] || [ "$SHARDS" -gt 8 ]; then echo "shards must be 1-8"; exit 1; fi
+          if [ "$SHARDS" -lt 1 ] || [ "$SHARDS" -gt 20 ]; then echo "shards must be 1-20"; exit 1; fi
           matrix=$(python3 -c "import json,os; print(json.dumps({'shard': list(range(int(os.environ['SHARDS'])))}))")
           echo "matrix=$matrix" >> "$GITHUB_OUTPUT"
           echo "$matrix"

@@ -7,7 +7,14 @@ across the runner's CPU cores. Never admits anything: it only writes JSON report
 """
 import argparse, json, os, shutil, subprocess, sys, time, platform
 
-NODES = [n.strip() for n in os.environ.get("NODES", "").split(",") if n.strip()]
+HERE_EARLY = os.path.dirname(os.path.abspath(__file__))
+_RAW_NODES = os.environ.get("NODES", "").strip()
+if _RAW_NODES == "ALL_UNUSED_V5":
+    # Full list of unused v5 curriculum nodes, committed in the repo so the
+    # workflow_dispatch input stays short.
+    NODES = [ln.strip() for ln in open(os.path.join(HERE_EARLY, "unused_v5_nodes.txt")) if ln.strip() and not ln.startswith("#")]
+else:
+    NODES = [n.strip() for n in _RAW_NODES.replace(chr(10), ",").split(",") if n.strip()]
 MODE = os.environ.get("MODE", "b1_check").strip() or "b1_check"
 SHARDS = max(1, int(os.environ.get("SHARDS", "1") or 1))
 SHARD = int(os.environ.get("SHARD", "0") or 0)
@@ -27,9 +34,10 @@ REQ_WORKERS = (ARGS.workers if ARGS.workers and ARGS.workers > 0 else None) or _
 ROOT = os.environ.get("SNAPSHOT_ROOT", "/root")
 HERE = os.path.dirname(os.path.abspath(__file__))
 BENCH = os.path.join(HERE, "bench_node.py")
+UNUSED = os.path.join(HERE, "inject_check.py")
 OUT = os.environ.get("OUT_DIR", os.path.join(HERE, "results"))
 
-if MODE not in ("bench", "b1_check", "ladder_check"):
+if MODE not in ("bench", "b1_check", "ladder_check", "unused_check", "v5_check"):
     sys.exit("unknown mode: %s" % MODE)
 GUARD = MODE in ("bench", "b1_check")
 
@@ -65,7 +73,7 @@ def specs():
 OUTER_BWRAP = os.environ.get("SAGE_OUTER_BWRAP", "0") == "1"
 
 def cmd_for(node):
-    inner = ["python3", BENCH, node] + (["--guard"] if GUARD else [])
+    inner = ["python3", UNUSED, node] if MODE in ("unused_check", "v5_check") else ["python3", BENCH, node] + (["--guard"] if GUARD else [])
     if not OUTER_BWRAP:
         return inner
     # bind the snapshot root over /root (same as the local bench); avoids needing a writable /root/.sage mountpoint
@@ -93,6 +101,14 @@ def wrong_counts(rec):
 
 
 def verdict(rec):
+    if MODE in ("unused_check", "v5_check"):
+        vias = rec.get("passed_via") or []
+        if rec.get("passed") and vias:
+            for k in vias:
+                if any(w != 0 for w in wrong_counts(rec.get(k) or {})):
+                    return False, "PASS_BUT_WRONG_NONZERO"
+            return True, "+".join(vias)
+        return False, None
     raw = rec.get("raw") or {}
     b1 = rec.get("b1") or {}
     raw_pass = raw.get("res") == "PASS"
