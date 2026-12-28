@@ -1,0 +1,133 @@
+name: sage-offline-worker
+
+# Offline Sage ladder / cross-check worker.
+# Runs read-only checks on a stripped snapshot and uploads JSON reports.
+# It never admits nodes; SageFree keeps its normal zero-wrong live admission gates.
+# Manual trigger only (no schedule).
+
+on:
+  workflow_dispatch:
+    inputs:
+      nodes:
+        description: "Comma-separated node IDs"
+        required: true
+        default: "grid:cs1_40de41a5,grid:cs1_0e6affa4,list:cs1_7c6db3c2"
+      mode:
+        description: "bench / b1_check = raw 4-gate check plus B1 guard for grids; ladder_check = raw 4-gate check only"
+        required: true
+        default: "b1_check"
+        type: choice
+        options:
+          - b1_check
+          - bench
+          - ladder_check
+      shards:
+        description: "Parallel runner shards (1-8)"
+        required: true
+        default: "1"
+      workers:
+        description: "Max nodes run in parallel per runner (blank = all CPU cores; capped at the shard's node count)"
+        required: false
+        default: ""
+
+permissions:
+  contents: read
+
+jobs:
+  plan:
+    runs-on: ubuntu-latest
+    outputs:
+      matrix: ${{ steps.m.outputs.matrix }}
+    steps:
+      - id: m
+        env:
+          SHARDS: ${{ inputs.shards }}
+        run: |
+          case "$SHARDS" in
+            ''|*[!0-9]*) echo "shards must be an integer"; exit 1 ;;
+          esac
+          if [ "$SHARDS" -lt 1 ] || [ "$SHARDS" -gt 8 ]; then echo "shards must be 1-8"; exit 1; fi
+          matrix=$(python3 -c "import json,os; print(json.dumps({'shard': list(range(int(os.environ['SHARDS'])))}))")
+          echo "matrix=$matrix" >> "$GITHUB_OUTPUT"
+          echo "$matrix"
+
+  check:
+    needs: plan
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJSON(needs.plan.outputs.matrix) }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Runner specs
+        run: |
+          nproc
+          free -m
+          python3 --version
+          lscpu | grep -E 'Model name|^CPU\(s\)' || true
+
+      - name: Install bubblewrap (Sage runs candidate programs in a bwrap sandbox)
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq bubblewrap
+          bwrap --version
+          # confirm unprivileged user namespaces work on this runner
+          bwrap --unshare-all --ro-bind /usr /usr --ro-bind /lib /lib --ro-bind /lib64 /lib64 --proc /proc --dev /dev /usr/bin/python3 -c 'print("bwrap sandbox ok")'
+
+      - name: Unpack stripped snapshot
+        run: |
+          sha256sum offline-worker/snapshot-v5.tgz
+          mkdir -p "$RUNNER_TEMP/snap"
+          tar xzf offline-worker/snapshot-v5.tgz -C "$RUNNER_TEMP/snap"
+          ls "$RUNNER_TEMP/snap/rootfs-sage/.sage" | head
+          # Put the snapshot at /root (snapshot has a symlink to /root/.sage/...).
+          # Do NOT wrap the check in an outer bwrap: on GitHub runners AppArmor restricts
+          # unprivileged user namespaces (kernel.apparmor_restrict_unprivileged_userns=1), and a
+          # nested bwrap inside an outer bwrap cannot create its namespace, so every candidate
+          # sandbox fails and every node reports "gate fail". The candidate programs still run
+          # inside Sage's own inner bwrap sandbox (no network, read-only fs, nobody).
+          sudo mkdir -p /root
+          sudo mount --bind "$RUNNER_TEMP/snap/rootfs-sage" /root
+          sudo chmod a+rx /root
+          test -f /root/.sage/sp1.py && echo "snapshot mounted at /root"
+          bwrap --unshare-all --die-with-parent --new-session --cap-drop ALL --ro-bind /usr /usr --ro-bind /lib /lib --ro-bind-try /lib64 /lib64 --proc /proc --dev /dev --tmpfs /tmp --uid 65534 --gid 65534 --clearenv /usr/bin/python3 -I -S -c 'print("candidate sandbox ok")'
+
+      - name: Run offline checks for this shard
+        env:
+          NODES: ${{ inputs.nodes }}
+          MODE: ${{ inputs.mode }}
+          SHARDS: ${{ inputs.shards }}
+          SHARD: ${{ matrix.shard }}
+          OUT_DIR: ${{ github.workspace }}/results
+          SAGE_WORKERS: ${{ inputs.workers }}
+        run: |
+          echo "shard $SHARD runner: nproc=$(nproc) mem_total=$(awk '/MemTotal/{print $2" "$3}' /proc/meminfo)"
+          start=$(date +%s)
+          python3 offline-worker/run_shard.py
+          echo "shard wall seconds: $(( $(date +%s) - start ))"
+
+      - name: Upload shard results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: sage-offline-shard-${{ matrix.shard }}
+          path: results/
+          if-no-files-found: error
+
+  report:
+    needs: [plan, check]
+    if: always() && needs.plan.result == 'success'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          path: all-results
+      - name: Combine shard reports
+        run: python3 offline-worker/combine.py all-results
+      - uses: actions/upload-artifact@v4
+        with:
+          name: sage-offline-report
+          path: all-results/
