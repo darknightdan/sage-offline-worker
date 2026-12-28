@@ -26,6 +26,7 @@ on:
           - b2_check
           - v6_check
           - v7_check
+          - dmn
       shards:
         description: "Parallel runner shards (1-20)"
         required: true
@@ -99,7 +100,22 @@ jobs:
           test -f /root/.sage/sp1.py && echo "snapshot mounted at /root"
           bwrap --unshare-all --die-with-parent --new-session --cap-drop ALL --ro-bind /usr /usr --ro-bind /lib /lib --ro-bind-try /lib64 /lib64 --proc /proc --dev /dev --tmpfs /tmp --uid 65534 --gid 65534 --clearenv /usr/bin/python3 -I -S -c 'print("candidate sandbox ok")'
 
+      - name: DMN sweep for this shard (Default Mode Network idle maintenance, stress + compress)
+        if: inputs.mode == 'dmn'
+        env:
+          MODE: ${{ inputs.mode }}
+          SHARDS: ${{ inputs.shards }}
+          SHARD: ${{ matrix.shard }}
+          OUT_DIR: ${{ github.workspace }}/results
+          SAGE_WORKERS: ${{ inputs.workers }}
+        run: |
+          echo "shard $SHARD runner: nproc=$(nproc) mem_total=$(awk '/MemTotal/{print $2" "$3}' /proc/meminfo)"
+          start=$(date +%s)
+          python3 offline-worker/dmn_shard.py
+          echo "shard wall seconds: $(( $(date +%s) - start ))"
+
       - name: Run offline checks for this shard
+        if: inputs.mode != 'dmn'
         env:
           NODES: ${{ inputs.nodes }}
           MODE: ${{ inputs.mode }}
@@ -131,7 +147,11 @@ jobs:
         with:
           path: all-results
       - name: Combine shard reports
+        if: inputs.mode != 'dmn'
         run: python3 offline-worker/combine.py all-results
+      - name: Combine DMN shard reports
+        if: inputs.mode == 'dmn'
+        run: python3 offline-worker/dmn_combine.py all-results
       - uses: actions/upload-artifact@v4
         with:
           name: sage-offline-report
