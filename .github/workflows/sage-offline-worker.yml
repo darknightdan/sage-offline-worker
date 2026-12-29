@@ -26,6 +26,7 @@ on:
           - b2_check
           - v6_check
           - v7_check
+          - v8_check
           - dmn
       shards:
         description: "Parallel runner shards (1-20)"
