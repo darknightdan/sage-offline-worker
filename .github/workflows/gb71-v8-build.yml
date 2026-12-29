@@ -1,0 +1,36 @@
+name: gb71-v8-build
+
+# Offline curriculum build: generalization-first v8 as a strict superset of v7.
+# Uses only the committed sanitized curriculum snapshot and generator code. Manual trigger only.
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build v8
+        run: |
+          nproc
+          cd gb71-v8
+          sha256sum v7_curriculum.tgz
+          tar xzf v7_curriculum.tgz
+          export CODE_DIR="$PWD/code" LADDER_DIR="$PWD/ladder_dir" PYTHONPATH="$PWD/code"
+          python3 build_ext8.py v7_out v8_out --jobs "$(nproc)" 2>&1 | tee v8_build.log
+          python3 code/finalize_ext.py v7_out v8_out 2>&1 | tee v8_finalize.log
+          tar czf gb71_v8_curriculum.tgz v8_out
+          sha256sum gb71_v8_curriculum.tgz
+      - uses: actions/upload-artifact@v4
+        with:
+          name: gb71-v8-curriculum
+          path: |
+            gb71-v8/gb71_v8_curriculum.tgz
+            gb71-v8/v8_build.log
+            gb71-v8/v8_finalize.log
+          if-no-files-found: error
