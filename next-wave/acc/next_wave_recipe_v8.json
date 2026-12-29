@@ -1,0 +1,500 @@
+{
+  "acc_version": "acc-1",
+  "consumer": "build_ext*.py",
+  "domain_level_quotas": [
+    {
+      "add_trainable": 75,
+      "depth": 2,
+      "domain": "list",
+      "level": 1,
+      "trainable_now": 26
+    },
+    {
+      "add_trainable": 9,
+      "depth": 3,
+      "domain": "list",
+      "level": 2,
+      "trainable_now": 92
+    },
+    {
+      "add_trainable": 0,
+      "depth": 4,
+      "domain": "list",
+      "level": 3,
+      "trainable_now": 109
+    },
+    {
+      "add_trainable": 0,
+      "depth": 5,
+      "domain": "list",
+      "level": 4,
+      "trainable_now": 117
+    },
+    {
+      "add_trainable": 0,
+      "depth": 6,
+      "domain": "list",
+      "level": 5,
+      "trainable_now": 111
+    },
+    {
+      "add_trainable": 15,
+      "depth": 7,
+      "domain": "list",
+      "level": 6,
+      "trainable_now": 86
+    },
+    {
+      "add_trainable": 56,
+      "depth": 2,
+      "domain": "str",
+      "level": 1,
+      "trainable_now": 27
+    },
+    {
+      "add_trainable": 4,
+      "depth": 3,
+      "domain": "str",
+      "level": 2,
+      "trainable_now": 79
+    },
+    {
+      "add_trainable": 0,
+      "depth": 4,
+      "domain": "str",
+      "level": 3,
+      "trainable_now": 89
+    },
+    {
+      "add_trainable": 0,
+      "depth": 5,
+      "domain": "str",
+      "level": 4,
+      "trainable_now": 87
+    },
+    {
+      "add_trainable": 0,
+      "depth": 6,
+      "domain": "str",
+      "level": 5,
+      "trainable_now": 86
+    },
+    {
+      "add_trainable": 5,
+      "depth": 7,
+      "domain": "str",
+      "level": 6,
+      "trainable_now": 78
+    },
+    {
+      "add_trainable": 59,
+      "depth": 2,
+      "domain": "nlist",
+      "level": 1,
+      "trainable_now": 35
+    },
+    {
+      "add_trainable": 0,
+      "depth": 3,
+      "domain": "nlist",
+      "level": 2,
+      "trainable_now": 97
+    },
+    {
+      "add_trainable": 0,
+      "depth": 4,
+      "domain": "nlist",
+      "level": 3,
+      "trainable_now": 109
+    },
+    {
+      "add_trainable": 0,
+      "depth": 5,
+      "domain": "nlist",
+      "level": 4,
+      "trainable_now": 107
+    },
+    {
+      "add_trainable": 3,
+      "depth": 6,
+      "domain": "nlist",
+      "level": 5,
+      "trainable_now": 91
+    },
+    {
+      "add_trainable": 18,
+      "depth": 7,
+      "domain": "nlist",
+      "level": 6,
+      "trainable_now": 76
+    },
+    {
+      "add_trainable": 8,
+      "depth": 4,
+      "domain": "grid",
+      "level": 4,
+      "trainable_now": 110
+    },
+    {
+      "add_trainable": 0,
+      "depth": 5,
+      "domain": "grid",
+      "level": 5,
+      "trainable_now": 121
+    },
+    {
+      "add_trainable": 0,
+      "depth": 6,
+      "domain": "grid",
+      "level": 6,
+      "trainable_now": 118
+    },
+    {
+      "add_trainable": 1,
+      "depth": 7,
+      "domain": "grid",
+      "level": 7,
+      "trainable_now": 117
+    },
+    {
+      "add_trainable": 0,
+      "depth": 8,
+      "domain": "grid",
+      "level": 8,
+      "trainable_now": 118
+    }
+  ],
+  "heldout_policy": "heldout nodes excluded at load; recipe uses trainable nodes only",
+  "ranked_gaps": [
+    {
+      "action": "add_combinations",
+      "domain": "list",
+      "kind": "zero_coverage_op_pairs",
+      "level_quotas": [
+        {
+          "add_trainable": 75,
+          "depth": 2,
+          "domain": "list",
+          "level": 1,
+          "trainable_now": 26
+        },
+        {
+          "add_trainable": 9,
+          "depth": 3,
+          "domain": "list",
+          "level": 2,
+          "trainable_now": 92
+        },
+        {
+          "add_trainable": 0,
+          "depth": 4,
+          "domain": "list",
+          "level": 3,
+          "trainable_now": 109
+        },
+        {
+          "add_trainable": 0,
+          "depth": 5,
+          "domain": "list",
+          "level": 4,
+          "trainable_now": 117
+        },
+        {
+          "add_trainable": 0,
+          "depth": 6,
+          "domain": "list",
+          "level": 5,
+          "trainable_now": 111
+        },
+        {
+          "add_trainable": 15,
+          "depth": 7,
+          "domain": "list",
+          "level": 6,
+          "trainable_now": 86
+        }
+      ],
+      "library_primitives_absent_from_trainable": [],
+      "priority_op_pairs": [
+        "l_cum>l_sort",
+        "l_double>l_even",
+        "l_rev>l_sort",
+        "l_rotk>l_sort",
+        "l_sort>l_even"
+      ],
+      "priority_score": 60.397436,
+      "rank": 1,
+      "under_represented_primitives": [
+        "l_sort",
+        "l_even",
+        "l_dedupe",
+        "l_rev"
+      ],
+      "why": "list: adjacent op-pair coverage 51/56, 5 zero-coverage pairs, 0 low-coverage pairs, mid/deep ratio 0.94087."
+    },
+    {
+      "action": "new_primitives_or_new_family",
+      "domain": "arith",
+      "kind": "saturation",
+      "level_quotas": [],
+      "library_primitives_absent_from_trainable": [
+        "a_add3",
+        "a_dsum",
+        "a_mul3"
+      ],
+      "priority_op_pairs": [],
+      "priority_score": 50.0,
+      "rank": 2,
+      "under_represented_primitives": [
+        "a_add11",
+        "a_mul2"
+      ],
+      "why": "arith has only 5 usable primitives (library has 8) and adjacent-pair coverage 20/20. More combinations of the same primitives will not add new building blocks. New primitives or a new puzzle family are needed."
+    },
+    {
+      "action": "add_combinations",
+      "domain": "str",
+      "kind": "zero_coverage_op_pairs",
+      "level_quotas": [
+        {
+          "add_trainable": 56,
+          "depth": 2,
+          "domain": "str",
+          "level": 1,
+          "trainable_now": 27
+        },
+        {
+          "add_trainable": 4,
+          "depth": 3,
+          "domain": "str",
+          "level": 2,
+          "trainable_now": 79
+        },
+        {
+          "add_trainable": 0,
+          "depth": 4,
+          "domain": "str",
+          "level": 3,
+          "trainable_now": 89
+        },
+        {
+          "add_trainable": 0,
+          "depth": 5,
+          "domain": "str",
+          "level": 4,
+          "trainable_now": 87
+        },
+        {
+          "add_trainable": 0,
+          "depth": 6,
+          "domain": "str",
+          "level": 5,
+          "trainable_now": 86
+        },
+        {
+          "add_trainable": 5,
+          "depth": 7,
+          "domain": "str",
+          "level": 6,
+          "trainable_now": 78
+        }
+      ],
+      "library_primitives_absent_from_trainable": [],
+      "priority_op_pairs": [
+        "s_revw>s_sortw",
+        "s_rotw>s_sortw"
+      ],
+      "priority_score": 25.418452,
+      "rank": 3,
+      "under_represented_primitives": [
+        "s_sortw",
+        "s_dedup",
+        "s_rev",
+        "s_vow"
+      ],
+      "why": "str: adjacent op-pair coverage 54/56, 2 zero-coverage pairs, 0 low-coverage pairs, mid/deep ratio 3.075862."
+    },
+    {
+      "action": "add_combinations",
+      "domain": "nlist",
+      "kind": "zero_coverage_op_pairs",
+      "level_quotas": [
+        {
+          "add_trainable": 59,
+          "depth": 2,
+          "domain": "nlist",
+          "level": 1,
+          "trainable_now": 35
+        },
+        {
+          "add_trainable": 0,
+          "depth": 3,
+          "domain": "nlist",
+          "level": 2,
+          "trainable_now": 97
+        },
+        {
+          "add_trainable": 0,
+          "depth": 4,
+          "domain": "nlist",
+          "level": 3,
+          "trainable_now": 109
+        },
+        {
+          "add_trainable": 0,
+          "depth": 5,
+          "domain": "nlist",
+          "level": 4,
+          "trainable_now": 107
+        },
+        {
+          "add_trainable": 3,
+          "depth": 6,
+          "domain": "nlist",
+          "level": 5,
+          "trainable_now": 91
+        },
+        {
+          "add_trainable": 18,
+          "depth": 7,
+          "domain": "nlist",
+          "level": 6,
+          "trainable_now": 76
+        }
+      ],
+      "library_primitives_absent_from_trainable": [],
+      "priority_op_pairs": [
+        "q_neg>q_sqm"
+      ],
+      "priority_score": 15.157167,
+      "rank": 4,
+      "under_represented_primitives": [
+        "q_odd",
+        "q_mod7",
+        "q_sqm",
+        "q_pmax"
+      ],
+      "why": "nlist: adjacent op-pair coverage 55/56, 1 zero-coverage pairs, 0 low-coverage pairs, mid/deep ratio 1.055328."
+    },
+    {
+      "action": "add_combinations",
+      "domain": "grid",
+      "kind": "balance_mid_depth",
+      "level_quotas": [
+        {
+          "add_trainable": 8,
+          "depth": 4,
+          "domain": "grid",
+          "level": 4,
+          "trainable_now": 110
+        },
+        {
+          "add_trainable": 0,
+          "depth": 5,
+          "domain": "grid",
+          "level": 5,
+          "trainable_now": 121
+        },
+        {
+          "add_trainable": 0,
+          "depth": 6,
+          "domain": "grid",
+          "level": 6,
+          "trainable_now": 118
+        },
+        {
+          "add_trainable": 1,
+          "depth": 7,
+          "domain": "grid",
+          "level": 7,
+          "trainable_now": 117
+        },
+        {
+          "add_trainable": 0,
+          "depth": 8,
+          "domain": "grid",
+          "level": 8,
+          "trainable_now": 118
+        }
+      ],
+      "library_primitives_absent_from_trainable": [],
+      "priority_op_pairs": [],
+      "priority_score": 0.520771,
+      "rank": 5,
+      "under_represented_primitives": [
+        "g_T",
+        "g_inv",
+        "g_fv",
+        "g_rot1"
+      ],
+      "why": "grid: adjacent op-pair coverage 56/56, 0 zero-coverage pairs, 0 low-coverage pairs, mid/deep ratio 2.28125."
+    }
+  ],
+  "source": "v8_out",
+  "top_gap": {
+    "action": "add_combinations",
+    "domain": "list",
+    "kind": "zero_coverage_op_pairs",
+    "level_quotas": [
+      {
+        "add_trainable": 75,
+        "depth": 2,
+        "domain": "list",
+        "level": 1,
+        "trainable_now": 26
+      },
+      {
+        "add_trainable": 9,
+        "depth": 3,
+        "domain": "list",
+        "level": 2,
+        "trainable_now": 92
+      },
+      {
+        "add_trainable": 0,
+        "depth": 4,
+        "domain": "list",
+        "level": 3,
+        "trainable_now": 109
+      },
+      {
+        "add_trainable": 0,
+        "depth": 5,
+        "domain": "list",
+        "level": 4,
+        "trainable_now": 117
+      },
+      {
+        "add_trainable": 0,
+        "depth": 6,
+        "domain": "list",
+        "level": 5,
+        "trainable_now": 111
+      },
+      {
+        "add_trainable": 15,
+        "depth": 7,
+        "domain": "list",
+        "level": 6,
+        "trainable_now": 86
+      }
+    ],
+    "library_primitives_absent_from_trainable": [],
+    "priority_op_pairs": [
+      "l_cum>l_sort",
+      "l_double>l_even",
+      "l_rev>l_sort",
+      "l_rotk>l_sort",
+      "l_sort>l_even"
+    ],
+    "priority_score": 60.397436,
+    "rank": 1,
+    "under_represented_primitives": [
+      "l_sort",
+      "l_even",
+      "l_dedupe",
+      "l_rev"
+    ],
+    "why": "list: adjacent op-pair coverage 51/56, 5 zero-coverage pairs, 0 low-coverage pairs, mid/deep ratio 0.94087."
+  }
+}

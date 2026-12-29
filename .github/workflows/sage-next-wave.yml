@@ -1,0 +1,219 @@
+name: sage-next-wave
+
+# GB-72: generic next curriculum wave builder (vN -> vN+1), generalization-first, strict superset of the base wave.
+# 1) build the wave from the committed base curriculum, 2) strict-superset + 0-leakage audit,
+# 3) 20-shard offline 4-gate verify of the new trainable nodes, 4) package verified/failed lists + SHA256SUMS.
+# Offline only: it never admits nodes. SageFree keeps its normal zero-wrong live admission gates.
+# Manual trigger (workflow_dispatch) only; no schedule.
+
+on:
+  workflow_dispatch:
+    inputs:
+      wave:
+        description: "Wave to build, e.g. v9 (must be base + 1)"
+        required: true
+        default: "v9"
+      base:
+        description: "Base wave; bases/<base>_curriculum.tgz must be committed (blank = wave - 1)"
+        required: false
+        default: ""
+      families:
+        description: "Comma-separated skill families to include (blank = all non-saturated: list,nlist,str,grid)"
+        required: false
+        default: ""
+      target_trainable:
+        description: "Target new trainable nodes (>= 1 day of buffer at the current admission rate)"
+        required: false
+        default: "1500"
+      dry_run:
+        description: "Tiny wave (2 nodes per family) for end-to-end testing"
+        required: false
+        default: "false"
+        type: choice
+        options:
+          - "false"
+          - "true"
+      shards:
+        description: "Verify shards (1-20)"
+        required: false
+        default: "20"
+      request_id:
+        description: "Dispatcher request id (echoed into the artifacts)"
+        required: false
+        default: ""
+
+run-name: next-wave ${{ inputs.wave }} ${{ inputs.request_id }}
+
+permissions:
+  contents: read
+
+concurrency:
+  group: sage-next-wave
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 330
+    outputs:
+      audit_pass: ${{ steps.audit.outputs.pass }}
+      base: ${{ steps.cfg.outputs.base }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Resolve inputs
+        id: cfg
+        env:
+          WAVE: ${{ inputs.wave }}
+          BASE: ${{ inputs.base }}
+        run: |
+          [[ "$WAVE" =~ ^v[0-9]+$ ]] || { echo "bad wave"; exit 1; }
+          if [ -z "$BASE" ]; then BASE="v$(( ${WAVE#v} - 1 ))"; fi
+          [[ "$BASE" =~ ^v[0-9]+$ ]] || { echo "bad base"; exit 1; }
+          [ "$(( ${WAVE#v} ))" -eq "$(( ${BASE#v} + 1 ))" ] || { echo "wave must be base + 1"; exit 1; }
+          test -f "next-wave/bases/${BASE}_curriculum.tgz" || { echo "missing base next-wave/bases/${BASE}_curriculum.tgz"; exit 1; }
+          echo "base=$BASE" >> "$GITHUB_OUTPUT"
+          echo "wave $WAVE base $BASE"
+      - name: Build wave
+        env:
+          WAVE: ${{ inputs.wave }}
+          BASE: ${{ steps.cfg.outputs.base }}
+          FAMILIES: ${{ inputs.families }}
+          TARGET: ${{ inputs.target_trainable }}
+          DRY: ${{ inputs.dry_run }}
+        run: |
+          nproc
+          cd next-wave
+          mkdir -p work out
+          sha256sum "bases/${BASE}_curriculum.tgz"
+          tar xzf "bases/${BASE}_curriculum.tgz" -C work
+          export CODE_DIR="$PWD/code" LADDER_DIR="$PWD/ladder_dir" PYTHONPATH="$PWD/code"
+          ACC=$(ls -1 acc/next_wave_recipe_*.json | sort -V | tail -1)
+          echo "ACC recipe: $ACC"
+          DRYFLAG=""; [ "$DRY" = "true" ] && DRYFLAG="--dry"
+          python3 make_plan.py "work/${BASE}_out/nodes.json" "$ACC" work/plan.json --target-trainable "$TARGET" --families "$FAMILIES" $DRYFLAG | tee out/plan_summary.json
+          cp work/plan.json out/plan.json
+          python3 build_next.py "work/${BASE}_out" "work/${WAVE}_out" --wave "$WAVE" --plan work/plan.json --acc "$ACC" --jobs "$(nproc)" 2>&1 | tee out/build.log
+          python3 code/finalize_ext.py "work/${BASE}_out" "work/${WAVE}_out" 2>&1 | tee out/finalize.log
+          tar czf "out/gb72_${WAVE}_curriculum.tgz" -C work "${WAVE}_out"
+      - name: Strict-superset and leakage audit
+        id: audit
+        env:
+          WAVE: ${{ inputs.wave }}
+          BASE: ${{ steps.cfg.outputs.base }}
+        run: |
+          cd next-wave
+          export CODE_DIR="$PWD/code"
+          set +e
+          python3 audit_wave.py "work/${BASE}_out" "work/${WAVE}_out" out 2>&1 | tee out/audit.log
+          rc=${PIPESTATUS[0]}
+          set -e
+          python3 - "$BASE" <<'PY'
+          import json, sys
+          b = json.load(open("work/%s_out/nodes.json" % sys.argv[1]))
+          c = {n: {k: v[k] for k in ("id", "domain", "family", "steps", "level", "prereqs", "heldout")} for n, v in b.items()}
+          json.dump(c, open("out/base_nodes_compact.json", "w"))
+          PY
+          if [ "$rc" -eq 0 ]; then echo "pass=true" >> "$GITHUB_OUTPUT"; else echo "pass=false" >> "$GITHUB_OUTPUT"; fi
+          echo "audit rc=$rc"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: wave-build
+          path: next-wave/out/
+          if-no-files-found: error
+
+  plan:
+    needs: build
+    if: needs.build.outputs.audit_pass == 'true'
+    runs-on: ubuntu-latest
+    outputs:
+      matrix: ${{ steps.m.outputs.matrix }}
+    steps:
+      - id: m
+        env:
+          SHARDS: ${{ inputs.shards }}
+        run: |
+          case "$SHARDS" in ''|*[!0-9]*) echo "shards must be an integer"; exit 1 ;; esac
+          if [ "$SHARDS" -lt 1 ] || [ "$SHARDS" -gt 20 ]; then echo "shards must be 1-20"; exit 1; fi
+          matrix=$(python3 -c "import json,os; print(json.dumps({'shard': list(range(int(os.environ['SHARDS'])))}))")
+          echo "matrix=$matrix" >> "$GITHUB_OUTPUT"
+
+  verify:
+    needs: [build, plan]
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJSON(needs.plan.outputs.matrix) }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: wave-build
+          path: wave
+      - name: Install bubblewrap
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq bubblewrap
+          bwrap --unshare-all --ro-bind /usr /usr --ro-bind /lib /lib --ro-bind /lib64 /lib64 --proc /proc --dev /dev /usr/bin/python3 -c 'print("bwrap sandbox ok")'
+      - name: Unpack stripped snapshot
+        run: |
+          mkdir -p "$RUNNER_TEMP/snap"
+          tar xzf offline-worker/snapshot-v5.tgz -C "$RUNNER_TEMP/snap"
+          sudo mkdir -p /root
+          sudo mount --bind "$RUNNER_TEMP/snap/rootfs-sage" /root
+          sudo chmod a+rx /root
+          test -f /root/.sage/sp1.py && echo "snapshot mounted at /root"
+      - name: Verify this shard
+        env:
+          SHARDS: ${{ inputs.shards }}
+          SHARD: ${{ matrix.shard }}
+          WAVE_DIR: ${{ github.workspace }}/wave
+          OUT_DIR: ${{ github.workspace }}/results
+        run: python3 next-wave/wave_shard.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: wave-shard-${{ matrix.shard }}
+          path: results/shard-*-summary.json
+          if-no-files-found: error
+
+  package:
+    needs: [build, verify]
+    if: always() && needs.build.outputs.audit_pass == 'true' && needs.verify.result == 'success'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          path: all
+      - name: Package and hash
+        env:
+          WAVE: ${{ inputs.wave }}
+          REQ: ${{ inputs.request_id }}
+          DRY: ${{ inputs.dry_run }}
+          BASE: ${{ needs.build.outputs.base }}
+        run: |
+          ls -R all | head -50
+          mkdir -p final
+          cp -r all/wave-build/. final/
+          tar xzf "final/gb72_${WAVE}_curriculum.tgz" -C final
+          python3 next-wave/package_wave.py "$WAVE" "final/${WAVE}_out/nodes.json" all final final/base_nodes_compact.json "$GITHUB_SHA" "$GITHUB_RUN_ID"
+          rm -rf "final/${WAVE}_out"
+          python3 - <<'PY'
+          import json, os
+          a = json.load(open("final/wave_audit.json")); v = json.load(open("final/verify_summary.json"))
+          json.dump({"wave": os.environ["WAVE"], "base": os.environ["BASE"], "request_id": os.environ["REQ"],
+                     "dry_run": os.environ["DRY"] == "true", "audit_all_pass": a["ALL_PASS"],
+                     "new_total": a["new_total"], "new_trainable": a["new_trainable"], "new_heldout": a["new_heldout"],
+                     "new_by_family": a["new_by_family"], "leak_suite": a["new_suite_tasks_overlapping_heldout_panels"],
+                     "leak_panel": a["new_trainable_panel_tasks_overlapping_heldout_panels"],
+                     "verified": v["verified"], "failed": v["failed"], "verified_by_family": v["by_family"],
+                     "run": os.environ["GITHUB_RUN_ID"], "commit": os.environ["GITHUB_SHA"]},
+                    open("final/wave_manifest.json", "w"), indent=1)
+          PY
+          cd final && rm -f SHA256SUMS && find . -type f ! -name SHA256SUMS -printf '%P\n' | sort | xargs sha256sum > SHA256SUMS && cat SHA256SUMS
+      - uses: actions/upload-artifact@v4
+        with:
+          name: wave-final
+          path: final/
+          if-no-files-found: error
