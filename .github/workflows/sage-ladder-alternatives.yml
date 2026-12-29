@@ -1,0 +1,53 @@
+name: sage-ladder-alternatives
+# Offline only: search for different solutions to three stuck trainable puzzles.
+on:
+  push:
+    branches: [ladder-alternatives-5563]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  search:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install bubblewrap (Sage runs candidate programs in a bwrap sandbox)
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq bubblewrap
+          bwrap --version
+          # confirm unprivileged user namespaces work on this runner
+          bwrap --unshare-all --ro-bind /usr /usr --ro-bind /lib /lib --ro-bind /lib64 /lib64 --proc /proc --dev /dev /usr/bin/python3 -c 'print("bwrap sandbox ok")'
+
+      - name: Unpack stripped snapshot
+        run: |
+          sha256sum offline-worker/snapshot-v5.tgz
+          mkdir -p "$RUNNER_TEMP/snap"
+          tar xzf offline-worker/snapshot-v5.tgz -C "$RUNNER_TEMP/snap"
+          ls "$RUNNER_TEMP/snap/rootfs-sage/.sage" | head
+          # Put the snapshot at /root (snapshot has a symlink to /root/.sage/...).
+          # Do NOT wrap the check in an outer bwrap: on GitHub runners AppArmor restricts
+          # unprivileged user namespaces (kernel.apparmor_restrict_unprivileged_userns=1), and a
+          # nested bwrap inside an outer bwrap cannot create its namespace, so every candidate
+          # sandbox fails and every node reports "gate fail". The candidate programs still run
+          # inside Sage's own inner bwrap sandbox (no network, read-only fs, nobody).
+          sudo mkdir -p /root
+          sudo mount --bind "$RUNNER_TEMP/snap/rootfs-sage" /root
+          sudo chmod a+rx /root
+          test -f /root/.sage/sp1.py && echo "snapshot mounted at /root"
+          bwrap --unshare-all --die-with-parent --new-session --cap-drop ALL --ro-bind /usr /usr --ro-bind /lib /lib --ro-bind-try /lib64 /lib64 --proc /proc --dev /dev --tmpfs /tmp --uid 65534 --gid 65534 --clearenv /usr/bin/python3 -I -S -c 'print("candidate sandbox ok")'
+
+      - name: Load public v8 curriculum into offline snapshot
+        run: sudo python3 ladder-alt/setup_v8.py
+      - name: Search for alternative chains
+        env:
+          OUT_DIR: ${{ github.workspace }}/results
+          PYTHONDONTWRITEBYTECODE: "1"
+        run: python3 ladder-alt/search.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ladder-alternatives
+          path: results/
+          if-no-files-found: error
