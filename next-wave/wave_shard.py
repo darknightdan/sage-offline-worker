@@ -54,3 +54,4 @@ summary = {"shard": SHARD, "shards": SHARDS, "mode": "wave_check", "nodes_in_sha
            "errors": sum(1 for r in results if r["exit"] != 0 or r["record"].get("res") == "no output"), "results": results}
 json.dump(summary, open(os.path.join(OUT, "shard-%d-summary.json" % SHARD), "w"), indent=1)
 print(json.dumps({k: summary[k] for k in ("shard", "wall_secs", "passed", "failed", "errors")}))
+sys.exit(1 if summary["errors"] else 0)  # a crashed check fails the shard instead of silently counting as failed

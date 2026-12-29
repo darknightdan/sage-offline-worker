@@ -9,6 +9,7 @@ Never writes live files. Outputs one JSON line.
 import sys, os, json, time
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
+sys.path.insert(0, os.path.join(os.path.dirname(HERE), "offline-worker"))  # b2_check.py lives there
 import b2_check as B
 CUR, CE = B.CUR, B.CE
 S = B.S
