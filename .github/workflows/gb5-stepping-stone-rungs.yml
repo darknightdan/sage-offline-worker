@@ -1,0 +1,54 @@
+name: gb5-stepping-stone-rungs
+# Offline only: build verified stepping-stone rungs (singles, pairs, triples, bridges)
+# and search for cross-check-clean chains for 3 stuck trainable v8 puzzles.
+on:
+  workflow_dispatch:
+  push:
+    branches: [gb5-stepping-stone-rungs]
+permissions:
+  contents: read
+jobs:
+  rungs:
+    runs-on: ubuntu-latest
+    timeout-minutes: 55
+    strategy:
+      fail-fast: false
+      matrix:
+        node:
+          - list:cs1_7932fc68
+          - list:cs1_919a9892
+          - grid:cs1_74046013
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install bubblewrap
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq bubblewrap
+          bwrap --unshare-all --ro-bind /usr /usr --ro-bind /lib /lib --ro-bind /lib64 /lib64 --proc /proc --dev /dev /usr/bin/python3 -c 'print("bwrap ok")'
+      - name: Unpack stripped snapshot and load v8 curriculum
+        run: |
+          mkdir -p "$RUNNER_TEMP/snap"
+          tar xzf offline-worker/snapshot-v5.tgz -C "$RUNNER_TEMP/snap"
+          sudo rm -rf /root/.sage
+          sudo ln -s "$RUNNER_TEMP/snap/rootfs-sage/.sage" /root/.sage
+          sudo chmod -R a+rX "$RUNNER_TEMP/snap"
+          sudo chmod a+rx /root
+          python3 ladder-alt/setup_v8.py
+      - name: Build rungs and search for ${{ matrix.node }}
+        env:
+          OUT_DIR: ${{ runner.temp }}/out
+          PYTHONDONTWRITEBYTECODE: "1"
+        run: |
+          SAFE="${{ matrix.node }}"
+          SAFE="${SAFE//:/_}"
+          mkdir -p "$OUT_DIR" "/tmp/gb5-$SAFE"
+          export TMPDIR="/tmp/gb5-$SAFE" TEMP="/tmp/gb5-$SAFE" TMP="/tmp/gb5-$SAFE"
+          export WQ1_ML_LOCK="/tmp/gb5-$SAFE/microloop.lock"
+          python3 -u ladder-rungs/build_rungs.py "${{ matrix.node }}" 2>&1 | tee "$OUT_DIR/$SAFE.log"
+      - name: Upload rung and candidate artifacts
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: gb5-rungs-${{ matrix.node }}
+          path: ${{ runner.temp }}/out
+          retention-days: 14
