@@ -14,10 +14,13 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        node:
-          - list:cs1_7932fc68
-          - list:cs1_919a9892
-          - grid:cs1_74046013
+        include:
+          - node: list:cs1_7932fc68
+            safe: list_cs1_7932fc68
+          - node: list:cs1_919a9892
+            safe: list_cs1_919a9892
+          - node: grid:cs1_74046013
+            safe: grid_cs1_74046013
     steps:
       - uses: actions/checkout@v4
       - name: Install bubblewrap
@@ -39,16 +42,14 @@ jobs:
           OUT_DIR: ${{ runner.temp }}/out
           PYTHONDONTWRITEBYTECODE: "1"
         run: |
-          SAFE="${{ matrix.node }}"
-          SAFE="${SAFE//:/_}"
-          mkdir -p "$OUT_DIR" "/tmp/gb5-$SAFE"
-          export TMPDIR="/tmp/gb5-$SAFE" TEMP="/tmp/gb5-$SAFE" TMP="/tmp/gb5-$SAFE"
-          export WQ1_ML_LOCK="/tmp/gb5-$SAFE/microloop.lock"
-          python3 -u ladder-rungs/build_rungs.py "${{ matrix.node }}" 2>&1 | tee "$OUT_DIR/$SAFE.log"
+          mkdir -p "$OUT_DIR" "/tmp/gb5-${{ matrix.safe }}"
+          export TMPDIR="/tmp/gb5-${{ matrix.safe }}" TEMP="/tmp/gb5-${{ matrix.safe }}" TMP="/tmp/gb5-${{ matrix.safe }}"
+          export WQ1_ML_LOCK="/tmp/gb5-${{ matrix.safe }}/microloop.lock"
+          python3 -u ladder-rungs/build_rungs.py "${{ matrix.node }}" 2>&1 | tee "$OUT_DIR/${{ matrix.safe }}.log"
       - name: Upload rung and candidate artifacts
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: gb5-rungs-${{ matrix.node }}
+          name: gb5-rungs-${{ matrix.safe }}
           path: ${{ runner.temp }}/out
           retention-days: 14

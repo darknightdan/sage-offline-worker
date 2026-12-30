@@ -41,16 +41,12 @@ def build_rung_plan(steps):
         seen.add(t)
         plan.append({"level": level, "kind": kind, "chain": list(t)})
 
-    # L1: distinct single operations
     for op in steps:
         add(1, "single", [op])
-    # L2: contiguous pairs
     for i in range(len(steps) - 1):
         add(2, "pair", steps[i:i+2])
-    # L3: contiguous triples
     for i in range(len(steps) - 2):
         add(3, "triple", steps[i:i+3])
-    # L4: connecting prefixes and suffixes (length 4..len-1)
     for k in range(4, len(steps)):
         add(4, "prefix", steps[:k])
     for k in range(4, len(steps)):
@@ -92,7 +88,6 @@ def worker(n):
     cands_path = os.path.join(OUT, f"candidates_{safe}.json")
     ev_path = os.path.join(OUT, f"evidence_{safe}.json")
 
-    # Map existing v8 nodes by (dom, tuple(steps)) so we know which rungs already exist in v8
     existing_by_steps = collections.defaultdict(list)
     for nid, nspec in nodes.items():
         if nspec.get("domain") == dom:
@@ -157,25 +152,27 @@ def worker(n):
                     break
         return out
 
-    # Rival tasks for fast screening
     tasks_cache = {}
-    def gen_node_tasks(x, count):
-        if x not in tasks_cache:
+    def gen_node_tasks(x, count, shifted=False):
+        key = (x, shifted)
+        if key not in tasks_cache:
             s = trainable(x)
             nd = CUR.CS1.cur_node(s)
-            rr = random.Random(f"gb5-screen|{n}|{x}")
+            rr = random.Random(f"gb5-screen|{n}|{x}|{shifted}")
             arr = []
             for _ in range(count * 5):
-                t, _, _ = CUR.CS1.gen_node(CUR.C, nd, rr.getrandbits(40), None)
+                if shifted:
+                    t = v8_cs1lib.gen(s["domain"], list(s["steps"]), rr.getrandbits(40), shifted=True)
+                else:
+                    t, _, _ = CUR.CS1.gen_node(CUR.C, nd, rr.getrandbits(40), None)
                 if t is not None:
                     arr.append(t)
                 if len(arr) >= count:
                     break
-            tasks_cache[x] = arr
-        return tasks_cache[x]
+            tasks_cache[key] = arr
+        return tasks_cache[key]
 
     rivals = list(cfg["rivals"])
-    # Also add known extra rivals from run 52605496104 if trainable in v8
     extra_rivals = {
         "list:cs1_919a9892": ["list:cs1_039a60fb", "list:cs1_8056d46c", "list:cs1_80fccd93"],
     }.get(n, [])
@@ -183,9 +180,10 @@ def worker(n):
         if r not in rivals and r in nodes and not nodes[r].get("heldout") and r not in hold:
             rivals.append(r)
 
-    own_screen = gen_node_tasks(n, 16)
+    own_screen = gen_node_tasks(n, 16, shifted=False)
+    own_shift = gen_node_tasks(n, 12, shifted=True)
     for r in rivals:
-        gen_node_tasks(r, 24)
+        gen_node_tasks(r, 24, shifted=False)
 
     # =========================================================================
     # PHASE 1: Build & Verify Stepping-Stone Rungs (L1 singles -> L4 bridges)
@@ -200,6 +198,7 @@ def worker(n):
         "rungs_planned": len(plan),
         "rungs_verified": 0,
         "rungs_partial": 0,
+        "rungs_new_not_in_v8": 0,
         "rungs": [],
         "status": "building_rungs",
     }
@@ -218,7 +217,6 @@ def worker(n):
         pf_ev = eval_tasks(ch, pf)
         sh_ev = eval_tasks(ch, sh)
 
-        # Quick enumerator learnability check on 5 practice tasks (for length <= 4)
         enum_ok = None
         enum_checked = 0
         if len(ch) <= 4 and pr:
@@ -236,12 +234,14 @@ def worker(n):
         rate = total_c / max(1, total_t)
         sh_rate = sh_ev["correct"] / max(1, sh_ev["total"])
         ok = (total_t >= 200 and rate >= 0.95 and sh_rate >= 0.90 and total_w == 0)
+        ex_v8 = existing_by_steps.get(tuple(ch), [])
 
         rec = {
             "level": item["level"],
             "kind": item["kind"],
             "chain": ch,
-            "existing_v8_nodes": existing_by_steps.get(tuple(ch), []),
+            "existing_v8_nodes": ex_v8,
+            "is_new_connecting_rung": len(ex_v8) == 0,
             "practice": pr_ev,
             "proof": pf_ev,
             "shift": sh_ev,
@@ -257,7 +257,9 @@ def worker(n):
             verified_rungs.append(tuple(ch))
         else:
             rungs_report["rungs_partial"] += 1
-        print(f"  rung L{item['level']} ({item['kind']}) {ch}: pr={pr_ev['correct']}/{pr_ev['total']} pf={pf_ev['correct']}/{pf_ev['total']} sh={sh_ev['correct']}/{sh_ev['total']} wrg={total_w} verified={ok} v8={rec['existing_v8_nodes']}", flush=True)
+        if not ex_v8:
+            rungs_report["rungs_new_not_in_v8"] += 1
+        print(f"  rung L{item['level']} ({item['kind']}) {ch}: pr={pr_ev['correct']}/{pr_ev['total']} pf={pf_ev['correct']}/{pf_ev['total']} sh={sh_ev['correct']}/{sh_ev['total']} wrg={total_w} verified={ok} v8={ex_v8}", flush=True)
         dump(rungs_path, rungs_report)
 
     rungs_report["status"] = "rungs_done"
@@ -274,7 +276,6 @@ def worker(n):
         return 1 <= len(ch) <= 11 and params(ch) is not None
 
     def fast_target_ok(ch):
-        # Must solve >= 15/16 screen tasks with 0 wrong (kills low-coverage cheats)
         good = 0
         for i, t in enumerate(own_screen):
             a = solve_ch(ch, t)
@@ -287,18 +288,31 @@ def worker(n):
                 good += 1
             else:
                 return False
-        return good >= 15
+        if good < 15:
+            return False
+        # Also screen on shifted tasks so we don't waste gate/shift on unshifted-only cheats!
+        sgood = 0
+        for i, t in enumerate(own_shift):
+            a = solve_ch(ch, t)
+            if a is not None:
+                a = sp1.norm(a, fam)
+            if a is None:
+                if len(own_shift) - (i + 1) + sgood < 10:
+                    return False
+            elif a == t["answer"]:
+                sgood += 1
+            else:
+                return False
+        return sgood >= 10
 
     def fast_rival_ok(ch, rs):
         for r in rs:
-            for t in gen_node_tasks(r, 24):
-                # 1) Direct train fit (catches lc5_xcheck-style false fits!)
+            for t in gen_node_tasks(r, 24, shifted=False):
                 a = solve_ch(ch, t)
                 if a is not None:
                     a = sp1.norm(a, fam)
                     if not ML.score(t, a)[0]:
                         return False, r, "direct"
-                # 2) Probe-based fit (catches sc1.xcheck-style false fits!)
                 ok = True
                 for q in cb1.probes(t):
                     qa = solve_ch(ch, q)
@@ -313,7 +327,7 @@ def worker(n):
                         return False, r, "probe"
         return True, None, None
 
-    rng = random.Random(f"gb5-climb|{n}")
+    rng = random.Random(f"gb5-climb-v2|{n}")
     seen = set(excluded)
     counts = collections.Counter()
     cands_report = {
@@ -324,8 +338,8 @@ def worker(n):
         "rivals_initial": list(rivals),
         "rivals_final": list(rivals),
         "counts": {},
-        "partial_saved": [],   # near-miss / rival-failed / gate-failed chains saved for DMN
-        "attempts": [],        # full live-gate attempts
+        "partial_saved": [],
+        "attempts": [],
         "passed": [],
         "status": "searching",
     }
@@ -337,34 +351,26 @@ def worker(n):
         dump(cands_path, cands_report)
 
     def candidate_stream():
-        # 1) Macro compositions of verified rungs (2-macro and 3-macro joins)
-        macros = list(verified_rungs) + [(o,) for o in ops]
         for a in verified_rungs:
             for b in verified_rungs:
                 c = a + b
                 if 2 <= len(c) <= 10:
                     yield c
-        # 2) Targeted insertions of EVERY op (especially parameterized ops!) into excluded & verified bridges
         param_ops = [o for o in ops if CE.PKIND.get(o) is not None]
         bases = sorted(excluded)
         for base in bases:
-            # Single-op insertions (param ops first!)
             for o in param_ops + [x for x in ops if x not in param_ops]:
                 for i in range(len(base) + 1):
                     yield base[:i] + (o,) + base[i:]
-            # Single-op replacements
             for i in range(len(base)):
                 for o in ops:
                     yield base[:i] + (o,) + base[i+1:]
-            # Deletions
             for i in range(len(base)):
                 yield base[:i] + base[i+1:]
-            # Swaps (all pairs)
             for i in range(len(base)):
                 for j in range(i + 1, len(base)):
                     c = list(base); c[i], c[j] = c[j], c[i]
                     yield tuple(c)
-            # Double insertions with at least one param op (e.g., l_rotk+l_rotk, g_inv+g_inv, q_mulk+q_neg)
             for o1 in param_ops:
                 for o2 in ops:
                     for i in range(len(base) + 1):
@@ -374,7 +380,6 @@ def worker(n):
                             c.insert(j, o2)
                             if len(c) <= 11:
                                 yield tuple(c)
-        # 3) Guided random mutations combining verified rungs + ops
         pool = list(bases)
         while True:
             base = list(rng.choice(pool))
@@ -382,7 +387,6 @@ def worker(n):
             for _ in range(k):
                 m = rng.random()
                 if m < 0.25 and verified_rungs:
-                    # Splice in a verified rung
                     r = list(rng.choice(verified_rungs))
                     pos = rng.randrange(len(base) + 1)
                     if rng.random() < 0.5 and len(base) > 1:
@@ -411,14 +415,15 @@ def worker(n):
     print(f"[{n}] PHASE 2: searching from {len(verified_rungs)} verified rungs (rivals={rivals})", flush=True)
 
     it = candidate_stream()
-    search_deadline = t0 + 42 * 60
-    max_distinct = 600000
-    max_attempts = 20
+    search_deadline = t0 + 18 * 60
+    max_distinct = 1500000
+    xcheck_attempts = 0
+    max_xcheck_attempts = 20
 
     try:
-        while time.time() < search_deadline and len(cands_report["passed"]) < 1 and len(cands_report["attempts"]) < max_attempts:
+        while time.time() < search_deadline and len(cands_report["passed"]) < 1 and xcheck_attempts < max_xcheck_attempts:
             counts["generated"] += 1
-            if counts["generated"] % 50000 == 0:
+            if counts["generated"] % 100000 == 0:
                 save_cands()
                 print(f"[{n}] progress {dict(counts)} {round(time.time()-t0)}s", flush=True)
             c = tuple(next(it))
@@ -429,7 +434,6 @@ def worker(n):
                 break
             counts["distinct"] += 1
 
-            # Quick 2-task pre-filter
             if solve_ch(c, own_screen[0]) != own_screen[0]["answer"]:
                 continue
             if solve_ch(c, own_screen[1]) != own_screen[1]["answer"]:
@@ -442,7 +446,7 @@ def worker(n):
             if not ok_r:
                 counts["rival_screen_fail"] += 1
                 counts[f"rival_fail_{bad_r}"] += 1
-                if len(cands_report["partial_saved"]) < 100:
+                if len(cands_report["partial_saved"]) < 120:
                     cands_report["partial_saved"].append({
                         "chain": list(c),
                         "stage": "rival_screen",
@@ -454,31 +458,32 @@ def worker(n):
             counts["screen_passed"] += 1
             src = CE.program_src(dom, list(c))
             a = {"chain": list(c)}
-            cands_report["attempts"].append(a)
-            save_cands()
             started = time.time()
-            rem = int(max(60, min(15 * 60, (t0 + 50 * 60) - time.time())))
+            rem = int(max(60, min(15 * 60, (t0 + 48 * 60) - time.time())))
             signal.alarm(rem)
             try:
-                # Run fast gates FIRST (gate ~2s, shift ~2s) before expensive xcheck (~150s)!
-                g_ok, g_det = B.W.gate(n, src)
+                g_ok, _ = B.W.gate(n, src)
                 a["gate_ok"] = bool(g_ok)
                 if not g_ok:
                     a["res"] = "gate fail"
+                    counts["gate_fail"] += 1
                 else:
                     s_ok, _ = B.W.shift_check(n, src)
                     a["shift_ok"] = bool(s_ok)
                     if not s_ok:
                         a["res"] = "shift fail"
+                        counts["shift_fail"] += 1
                     else:
+                        xcheck_attempts += 1
                         x = SC.xcheck(B.W, src, n)
                         a["xcheck"] = B.xsum(x)
                         a["xcheck_detail"] = x.get("why")
                         if not x.get("ok"):
                             a["res"] = "cross-type false fit"
+                            counts["xcheck_fail"] += 1
                             for r in B.parse_rivals(x):
                                 if r not in rivals and r in nodes and not nodes[r].get("heldout") and r not in hold:
-                                    gen_node_tasks(r, 24)
+                                    gen_node_tasks(r, 24, shifted=False)
                                     rivals.append(r)
                         else:
                             v, ans, wrg = B.fresh(n, src)
@@ -487,7 +492,6 @@ def worker(n):
                             if wrg == 0 and v >= 200 and ans >= 200 and ans >= 0.67 * v:
                                 a["res"] = "PASS"
                                 cands_report["passed"].append(a)
-                                # Write LADDER_LIVE-compatible evidence JSON
                                 ev_obj = {
                                     "node": n,
                                     "budget_s": 90,
@@ -517,6 +521,7 @@ def worker(n):
                                 dump(ev_path, ev_obj)
                             else:
                                 a["res"] = "fresh wrong/refuse"
+                                counts["fresh_fail"] += 1
             except (Limit, Exception) as e:
                 a["res"] = "error"
                 a["error"] = repr(e)
@@ -524,6 +529,8 @@ def worker(n):
             finally:
                 signal.alarm(0)
             a["secs"] = round(time.time() - started, 1)
+            if len(cands_report["attempts"]) < 100 or a.get("res") in ("PASS", "cross-type false fit"):
+                cands_report["attempts"].append(a)
             save_cands()
             print(f"[{n}] ATTEMPT {a['chain']} -> {a.get('res')} ({a['secs']}s) detail={a.get('xcheck_detail')}", flush=True)
         cands_report["status"] = "done"
@@ -532,7 +539,7 @@ def worker(n):
             cands_report["status"] = "interrupted"
         save_cands()
 
-    print(f"[{n}] DONE: rungs={rungs_report['rungs_verified']}/{rungs_report['rungs_planned']} passed={len(cands_report['passed'])} counts={dict(counts)}", flush=True)
+    print(f"[{n}] DONE: rungs={rungs_report['rungs_verified']}/{rungs_report['rungs_planned']} (new_not_in_v8={rungs_report['rungs_new_not_in_v8']}) passed={len(cands_report['passed'])} counts={dict(counts)}", flush=True)
 
 if __name__ == "__main__":
     worker(sys.argv[1])
