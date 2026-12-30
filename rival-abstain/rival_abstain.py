@@ -102,6 +102,17 @@ def solve(task):
     if n == "list:cs1_7932fc68":
         variants["strict_parent_only"] = emit_strict([cfg["parent"]])
         variants["b2_parent_only"] = B2.emit_b2(dom, steps, [cfg["parent"]], v5nodes)
+    if n == "list:cs1_919a9892":
+        # follow-up: the parent-only wrappers still wrong-fit list:cs1_8056d46c on every salt; add that rival (and the other raw false-fit nodes)
+        for tag, extra in (("plus_8056", ["list:cs1_8056d46c"]),
+                           ("plus_all_false_fit", ["list:cs1_8056d46c", "list:cs1_9f8b01d7", "list:cs1_bb51262f", "list:cs1_8316e043"])):
+            rv = cfg["rivals"] + extra
+            for x in extra:
+                if x not in CUR.N: CUR.N[x] = CUR.CS1.cur_node(nodes[x])
+                v5nodes[x] = {"domain": nodes[x]["domain"], "steps": list(nodes[x]["steps"])}
+            res.setdefault("extra_rivals", {})[tag] = {x: list(nodes[x]["steps"]) for x in rv}
+            variants["strict_" + tag] = emit_strict(rv)
+            variants["b2_" + tag] = B2.emit_b2(dom, steps, rv, v5nodes)
 
     def run(src, tasks):
         outs, err = sp1.run_prog(src, tasks)
