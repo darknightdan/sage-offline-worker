@@ -1,0 +1,63 @@
+name: gb5-rival-abstain-parallel
+# Offline only: rival-abstain wrappers for 3 stuck v8 puzzles, 4 unchanged gates + 8 fixed-salt cross-check.
+on:
+  workflow_dispatch:
+  push:
+    branches: [gb5-rival-abstain-parallel]
+permissions:
+  contents: read
+jobs:
+  rival:
+    runs-on: ubuntu-latest
+    timeout-minutes: 170
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - node: list:cs1_919a9892
+            safe: list_cs1_919a9892_strict_plus_8056
+            variant: strict_plus_8056
+          - node: list:cs1_919a9892
+            safe: list_cs1_919a9892_b2_plus_8056
+            variant: b2_plus_8056
+          - node: list:cs1_919a9892
+            safe: list_cs1_919a9892_strict_plus_all_false_fit
+            variant: strict_plus_all_false_fit
+          - node: list:cs1_919a9892
+            safe: list_cs1_919a9892_b2_plus_all_false_fit
+            variant: b2_plus_all_false_fit
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install bubblewrap
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq bubblewrap
+          bwrap --unshare-all --ro-bind /usr /usr --ro-bind /lib /lib --ro-bind /lib64 /lib64 --proc /proc --dev /dev /usr/bin/python3 -c 'print("bwrap ok")'
+      - name: Unpack stripped snapshot and load v8 curriculum
+        run: |
+          mkdir -p "$RUNNER_TEMP/snap"
+          tar xzf offline-worker/snapshot-v5.tgz -C "$RUNNER_TEMP/snap"
+          sudo rm -rf /root/.sage
+          sudo ln -s "$RUNNER_TEMP/snap/rootfs-sage/.sage" /root/.sage
+          sudo chmod -R a+rX "$RUNNER_TEMP/snap"
+          sudo chmod a+rx /root
+          python3 ladder-alt/setup_v8.py
+          sudo cp rival-abstain/live_code/sc1.py rival-abstain/live_code/wq1.py /root/.sage/
+          sha1sum /root/.sage/sc1.py /root/.sage/wq1.py
+      - name: Rival-abstain check for ${{ matrix.node }}
+        env:
+          OUT_DIR: ${{ runner.temp }}/out
+          ONLY_VARIANT: ${{ matrix.variant }}
+          PYTHONDONTWRITEBYTECODE: "1"
+        run: |
+          mkdir -p "$OUT_DIR" "/tmp/gb5r-${{ matrix.safe }}"
+          export TMPDIR="/tmp/gb5r-${{ matrix.safe }}" TEMP="/tmp/gb5r-${{ matrix.safe }}" TMP="/tmp/gb5r-${{ matrix.safe }}"
+          export WQ1_ML_LOCK="/tmp/gb5r-${{ matrix.safe }}/microloop.lock"
+          python3 -u rival-abstain/rival_abstain.py "${{ matrix.node }}" 2>&1 | tee "$OUT_DIR/${{ matrix.safe }}.log"
+      - name: Upload results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: gb5-rival-${{ matrix.safe }}
+          path: ${{ runner.temp }}/out
+          retention-days: 14

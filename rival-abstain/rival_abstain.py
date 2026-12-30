@@ -174,6 +174,9 @@ def solve(task):
     sh_fresh, sh_shift, d1 = shift_sets(n)
     log(n, "domain", dom, "steps", steps, "rivals", res["rival_steps"], "shift d", d1, "sets", len(play), len(prove), len(sh_fresh), len(sh_shift))
 
+    only = os.environ.get("ONLY_VARIANT")
+    if only:
+        variants = {only: variants[only]}
     for vn, src in variants.items():
         if src is None:
             res["variants"][vn] = {"res": "no source"}; continue
