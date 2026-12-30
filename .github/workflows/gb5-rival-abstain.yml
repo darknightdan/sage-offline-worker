@@ -36,6 +36,8 @@ jobs:
           sudo chmod -R a+rX "$RUNNER_TEMP/snap"
           sudo chmod a+rx /root
           python3 ladder-alt/setup_v8.py
+          sudo cp rival-abstain/live_code/sc1.py rival-abstain/live_code/wq1.py /root/.sage/
+          sha1sum /root/.sage/sc1.py /root/.sage/wq1.py
       - name: Rival-abstain check for ${{ matrix.node }}
         env:
           OUT_DIR: ${{ runner.temp }}/out

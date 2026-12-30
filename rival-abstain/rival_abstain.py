@@ -6,7 +6,7 @@ Builds wrapper programs for 3 stuck v8 puzzles: target chain + parent-fit check 
 Runs the 4 unchanged live-gate checks (wq1.gate, wq1.shift_check, sc1.xcheck incl. lc5_xcheck, 300 fresh) and repeats
 sc1.xcheck (+lc5) on 8 fixed salts. Never writes live files. Keeps every wrapper source in the output.
 """
-import os, sys, json, time, random, hashlib
+import os, sys, json, time, random, hashlib, re
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
@@ -39,7 +39,7 @@ def main():
     dom = nodes[n]["domain"]
     steps = list(nodes[n]["steps"])
     v5nodes = {x: {"domain": nodes[x]["domain"], "steps": list(nodes[x]["steps"])} for x in nodes}
-    res = {"node": n, "domain": dom, "steps": steps, "rivals": cfg["rivals"],
+    res = {"code_sha1": {f: hashlib.sha1(open(S + "/" + f, "rb").read()).hexdigest() for f in ("sc1.py", "wq1.py", "microloop.py", "cb1.py", "sp1.py", "cs1enum.py")}, "node": n, "domain": dom, "steps": steps, "rivals": cfg["rivals"],
            "rival_steps": {r: list(nodes[r]["steps"]) for r in cfg["rivals"]},
            "curriculum": CUR.C.get("cs1", {}).get("version"), "salts": SALTS, "variants": {}}
 
@@ -147,9 +147,12 @@ def solve(task):
             t0 = time.time()
             x = SC1.xcheck(W, src, node)
             lc5 = x.get("lc5") or {}
+            def _bad(d):
+                m = re.search(r"wrong fits on \[(.*?)\]", str(d.get("why") or ""))
+                return sorted(set(re.findall(r"'([^']+)'", m.group(1)))) if m else []
             row = {"salt": name, "ok": bool(x.get("ok")), "fits": x.get("fits"), "wrong": x.get("wrong"),
-                   "tasks": x.get("tasks"), "bad": sorted(set(x.get("bad") or [])),
-                   "lc5_fits": lc5.get("fits"), "lc5_wrong": lc5.get("wrong"), "lc5_bad": sorted(set(lc5.get("bad") or [])),
+                   "tasks": x.get("tasks"), "bad": _bad(x),
+                   "lc5_ok": lc5.get("ok"), "lc5_fits": lc5.get("fits"), "lc5_wrong": lc5.get("wrong"), "lc5_bad": _bad(lc5),
                    "why": x.get("why"), "secs": round(time.time() - t0, 1)}
             per.append(row)
             log("    xcheck", name, json.dumps(row))
